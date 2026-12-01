@@ -88,8 +88,11 @@ class JsonHandler(BaseHTTPRequestHandler):
             raw_path = urlsplit(self.path).path
             parts = [unquote(part, errors='strict') for part in raw_path.strip('/').split('/')]
             body = self.read_body() if method == 'POST' else {}
-            payload = self.route(method, parts, body)
-            status = 200
+            result = self.route(method, parts, body)
+            if isinstance(result, tuple) and result and isinstance(result[0], int):
+                status, payload = result
+            else:
+                status, payload = 200, result
         except UnicodeError:
             status, payload = 400, {'error': 'invalid_path'}
         except Problem as error:

@@ -3,6 +3,7 @@ import os
 
 from board.dispatch import (display_observation, forward_hint_request, get_dispatch,
                             queue_on_screen, refresh_display, stage_hint)
+from board.hint_pairs import check_pair, create_pair, get_pair, read_pair
 from claims.lookup import lookup_claim
 from claims.submit import claim_item
 from intake.catalog import get_public_item, list_public_items
@@ -59,7 +60,10 @@ CREATE TABLE IF NOT EXISTS attempts (
     answers TEXT NOT NULL,
     state TEXT NOT NULL CHECK (state IN ('pending', 'denied', 'granted')),
     path_id TEXT,
-    CHECK ((state = 'granted') = (path_id IS NOT NULL)),
+    pair_id TEXT,
+    branch_paths TEXT,
+    display_receipt_id TEXT,
+    CHECK (state != 'granted' OR path_id IS NOT NULL OR branch_paths IS NOT NULL),
     FOREIGN KEY (item_id, path_id) REFERENCES paths(item_id, path_id)
 );
 CREATE TABLE IF NOT EXISTS credentials (
@@ -79,6 +83,14 @@ CREATE TABLE IF NOT EXISTS deliveries (
     location TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS deliveries_shift ON deliveries(shift_id, sequence);
+CREATE TABLE IF NOT EXISTS hint_pairs (
+    pair_id TEXT PRIMARY KEY,
+    item_id TEXT NOT NULL UNIQUE REFERENCES items(item_id),
+    hint_ids TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending', 'armed', 'selected')),
+    receipt TEXT,
+    CHECK ((status = 'selected') = (receipt IS NOT NULL))
+);
 '''
 
 
@@ -117,19 +129,27 @@ def _read(db, parts):
             return lookup_return_receipt(db, identifier)
         if resource == 'shifts':
             return closeout(db, identifier)
+    if len(parts) == 2 and parts[0] == 'hint-pairs':
+        return read_pair(db, parts[1])
     raise Problem(404, 'unknown_route')
 
 
-def _write(db, parts, body):
+def _write(db, parts, body, transport):
     if parts == ['items']:
         return register_item(db, body.get('description'), body.get('location'), body.get('features'))
     if parts == ['paths']:
         return define_paths(db, body.get('item_id'), body.get('paths'))
     if parts == ['claims']:
-        return claim_item(db, body.get('claim_id'), body.get('item_id'), body.get('answers'))
+        result = claim_item(db, body.get('claim_id'), body.get('item_id'), body.get('answers'))
+        # Only a group claim awaiting arming/selection reports the intermediate 202.
+        return (202, result) if result.get('status') == 'pending' and 'pair_id' in result else result
     if parts == ['returns']:
         return redeem_item(db, body.get('return_id'), body.get('item_id'),
                            body.get('credential'), body.get('shift_id'))
+    if parts == ['hint-pairs']:
+        return create_pair(db, transport, body.get('pair_id'), body.get('item_id'), body.get('hint_ids'))
+    if len(parts) == 3 and parts[0] == 'hint-pairs' and parts[2] == 'check':
+        return check_pair(db, transport, parts[1])
     raise Problem(404, 'unknown_route')
 
 
@@ -149,7 +169,7 @@ def make_desk_handler(database, transport):
                 if parts == ['display-checks']:
                     return refresh_display(db, transport, body.get('hint_id'))
                 with transaction(db, write=True):
-                    return _write(db, parts, body)
+                    return _write(db, parts, body, transport)
 
     return DeskHandler
 

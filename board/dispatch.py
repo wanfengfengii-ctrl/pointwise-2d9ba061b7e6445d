@@ -29,6 +29,13 @@ def get_dispatch(db, hint_id):
     return dict(row)
 
 
+def find_dispatch(db, hint_id):
+    if not isinstance(hint_id, str) or not hint_id:
+        return None
+    row = db.execute('SELECT * FROM dispatches WHERE hint_id = ?', (hint_id,)).fetchone()
+    return dict(row) if row else None
+
+
 def screen_queue_payload(row):
     fields = ('operation_id', 'hint_id', 'item_id', 'feature_id', 'text')
     payload = {field: row[field] for field in fields}
@@ -114,4 +121,8 @@ def read_display_observations(db, item_id):
     for row in rows:
         target = shown if row['state'] == 'displayed' else pending
         target.add(row['feature_id'])
-    return shown, pending
+    # Group-interior features are governed by the group; a late or alias delivery
+    # of theirs must not change the ordinary evidence picture.
+    from board.hint_pairs import interior_feature_ids
+    interior = interior_feature_ids(db, item_id)
+    return shown - interior, pending - interior

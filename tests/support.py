@@ -19,6 +19,8 @@ class ControlledDelivery:
         self.next_display = None
         self.held = {}
         self.discarded = None
+        self.offline = False
+        self.drop_pair_ack = None
 
     def delay_next(self, mode):
         if mode not in {'hold', 'drop_reply'}:
@@ -26,7 +28,22 @@ class ControlledDelivery:
         with self.lock:
             self.next_display = mode
 
+    def drop_next_pair_ack(self):
+        with self.lock:
+            self.drop_pair_ack = True
+
     def request(self, method, path, body=None):
+        if self.offline:
+            raise LinkUnavailable('link disconnected')
+        result = self._request(method, path, body)
+        with self.lock:
+            if self.drop_pair_ack and method == 'POST' and path == '/hint-pairs':
+                self.drop_pair_ack = None
+                self.offline = True
+                raise LinkUnavailable('arm acknowledgement lost after submission')
+        return result
+
+    def _request(self, method, path, body=None):
         if (method, path) != ('POST', '/displays'):
             return self.client.request(method, path, body)
         with self.lock:

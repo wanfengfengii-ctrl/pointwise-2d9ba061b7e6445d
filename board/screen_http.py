@@ -5,6 +5,7 @@ from hmac import compare_digest
 from board.display import display_hint, get_current_display
 from board.queue import get_hint_request, queue_hint
 from board.receipts import lookup_display_receipt
+from board.screen_pairs import enroll_pair, get_pair, pair_view, select_pair
 from service_io import JsonHandler, Problem, connection, listen, transaction
 
 
@@ -32,6 +33,15 @@ CREATE TABLE IF NOT EXISTS screen_state (
     hint_id TEXT REFERENCES display_history(hint_id)
 );
 INSERT OR IGNORE INTO screen_state(singleton) VALUES (1);
+CREATE TABLE IF NOT EXISTS hint_pairs (
+    pair_id TEXT PRIMARY KEY,
+    item_id TEXT NOT NULL,
+    hint_ids TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('armed', 'selected')),
+    receipt TEXT,
+    CHECK ((status = 'selected') = (receipt IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS hint_pairs_item ON hint_pairs(item_id);
 '''
 
 
@@ -64,6 +74,17 @@ def make_screen_handler(database, key):
                     if get_hint_request(db, hint_id) is None:
                         raise Problem(404, 'unknown_hint')
                     return lookup_display_receipt(db, hint_id)
+                if method == 'POST' and parts == ['hint-pairs']:
+                    return 200, enroll_pair(db, body.get('pair_id'), body.get('item_id'),
+                                            body.get('hint_ids'))
+                if method == 'GET' and len(parts) == 2 and parts[0] == 'hint-pairs':
+                    row = get_pair(db, parts[1])
+                    if row is None:
+                        raise Problem(404, 'unknown_pair')
+                    return pair_view(row)
+                if method == 'POST' and len(parts) == 3 and parts[0] == 'hint-pairs' \
+                        and parts[2] == 'display':
+                    return 200, select_pair(db, parts[1], body.get('hint_id'))
                 raise Problem(404, 'unknown_route')
 
     return ScreenHandler

@@ -41,6 +41,10 @@ POST 请求体为 JSON 对象，GET 路径中的标识按 URL 路径段编码。
 | `POST /returns` | `return_id`、`item_id`、`credential`、`shift_id`。成功结果含 `receipt`。`replayed` 为 `false` 时对应首次实交，为 `true` 时是同一次实交的原执。 |
 | `GET /returns/{return_id}` | 查询原实交回执。 |
 | `GET /shifts/{shift_id}` | 返回该班实交的原核领及原执，以及查账时全台的 `still_held`。样例班次为 `front`、`next`、`quiet`。 |
+| `POST /hint-pairs` | `pair_id`、`item_id`、`hint_ids`。两提示属于同件、对应不同特征时固定一组，结果 `armed`；装妥待核时返回 202 和 `pending`。同参复领原组。 |
+| `GET /hint-pairs/{pair_id}` | 读取该端已知组况。查询不触发出画。 |
+| `POST /hint-pairs/{pair_id}/check` | 向屏端核回装妥事实与已有实显原执；仍无法核实时返回 202。 |
+| 屏端 `POST /hint-pairs/{pair_id}/display` | `hint_id`。二选一，成功返回组实显原执；同参复领原执，换选返回 409。 |
 
 ## 公告屏和取证
 

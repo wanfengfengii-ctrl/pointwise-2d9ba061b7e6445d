@@ -24,6 +24,17 @@ def check_attempt_request(attempt, item_id, answers):
         raise Problem(409, 'claim_conflict')
 
 
-def save_attempt_result(db, claim_id, state, path_id):
-    db.execute('UPDATE attempts SET state = ?, path_id = ? WHERE claim_id = ?',
-               (state, path_id, claim_id))
+def save_attempt_result(db, claim_id, state, path_id, *, pair_id=None, branch_paths=None,
+                        display_receipt_id=None):
+    db.execute(
+        'UPDATE attempts SET state = ?, path_id = ?, pair_id = ?, branch_paths = ?, '
+        'display_receipt_id = ? WHERE claim_id = ?',
+        (state, path_id, pair_id,
+         json.dumps(branch_paths, ensure_ascii=False) if branch_paths is not None else None,
+         display_receipt_id, claim_id),
+    )
+
+
+def get_branch_paths(attempt):
+    raw = attempt['branch_paths']
+    return json.loads(raw) if raw is not None else None
