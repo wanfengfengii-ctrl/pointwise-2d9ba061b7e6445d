@@ -1,0 +1,20 @@
+{
+  "items": [
+    {
+      "name": "star",
+      "description": "蓝色帆布袋",
+      "location": "东台 E-1",
+      "features": {"A": "Star", "B": "红绳", "C": "M-7"},
+      "paths": [{"path_id": "P-A", "members": ["A"]}, {"path_id": "P-BC", "members": ["B", "C"]}]
+    },
+    {
+      "name": "moon",
+      "description": "蓝色帆布袋",
+      "location": "东台 E-2",
+      "features": {"A": "Moon", "D": "蓝扣"},
+      "paths": [{"path_id": "P-M", "members": ["A"]}]
+    }
+  ],
+  "queued_hint": {"operation_id": "sample-hint-a", "item": "star", "feature_id": "A"},
+  "shifts": ["front", "next", "quiet"]
+}
